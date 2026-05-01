@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Packet Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #060a0f;
+    --panel: #0d1520;
+    --border: #1a2f4a;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --warn: #ff6b35;
+    --tcp: #00d4ff;
+    --udp: #a855f7;
+    --icmp: #f59e0b;
+    --other: #6b7280;
+    --text: #c9d8e8;
+    --dim: #4a6278;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    min-height: 100vh;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .container { position: relative; z-index: 1; padding: 20px; max-width: 1400px; margin: 0 auto; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 0 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 40px; height: 40px;
+    border: 2px solid var(--accent); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    box-shadow: 0 0 16px rgba(0,212,255,0.3);
+  }
+  h1 {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 22px; color: var(--accent);
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+  .subtitle { font-size: 13px; color: var(--dim); letter-spacing: 1px; }
+  .status { display: flex; align-items: center; gap: 8px; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--accent2); }
+  .status-dot { width: 8px; height: 8px; background: var(--accent2); border-radius: 50%; animation: pulse 1.5s infinite; box-shadow: 0 0 8px var(--accent2); }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; position: relative; overflow: hidden; }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--card-color, var(--accent)); }
+  .stat-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+  .stat-value { font-family: 'Share Tech Mono', monospace; font-size: 28px; color: var(--card-color, var(--accent)); line-height: 1; }
+  .filter-row { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+  .filter-label { font-size: 13px; color: var(--dim); letter-spacing: 1px; margin-right: 4px; }
+  .filter-btn { padding: 6px 16px; border: 1px solid var(--border); background: transparent; color: var(--dim); font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: 1px; border-radius: 4px; cursor: pointer; transition: all 0.2s; }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active { background: rgba(0,212,255,0.1); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 12px rgba(0,212,255,0.2); }
+  .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .table-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: rgba(0,212,255,0.03); }
+  .table-title { font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--accent); letter-spacing: 2px; }
+  #count { font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--dim); }
+  .table-scroll { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { position: sticky; top: 0; z-index: 2; }
+  th { background: #080e18; color: var(--dim); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 9px 14px; font-family: 'Share Tech Mono', monospace; font-size: 12px; border-bottom: 1px solid rgba(26,47,74,0.5); white-space: nowrap; }
+  tbody tr:hover { background: rgba(0,212,255,0.04); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+  .badge-TCP  { background: rgba(0,212,255,0.15);  color: var(--tcp);   border: 1px solid rgba(0,212,255,0.3); }
+  .badge-UDP  { background: rgba(168,85,247,0.15); color: var(--udp);   border: 1px solid rgba(168,85,247,0.3); }
+  .badge-ICMP { background: rgba(245,158,11,0.15); color: var(--icmp);  border: 1px solid rgba(245,158,11,0.3); }
+  .badge-Other{ background: rgba(107,114,128,0.15);color: var(--other); border: 1px solid rgba(107,114,128,0.3); }
+  .size-cell { display: flex; align-items: center; gap: 8px; }
+  .size-bar { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent2)); opacity: 0.6; min-width: 2px; }
+  .empty { text-align: center; padding: 60px 20px; color: var(--dim); }
+  .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.4; }
+  .empty p { font-family: 'Share Tech Mono', monospace; font-size: 13px; letter-spacing: 1px; }
+  .error-bar { background: rgba(255,107,53,0.1); border: 1px solid rgba(255,107,53,0.3); border-radius: 6px; padding: 10px 16px; margin-bottom: 16px; font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--warn); display: none; }
+  .error-bar.show { display: block; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📡</div>
+      <div>
+        <h1>Packet Analyzer</h1>
+        <div class="subtitle">NETWORK TRAFFIC MONITOR</div>
+      </div>
+    </div>
+    <div class="status"><div class="status-dot"></div>LIVE · AUTO-REFRESH 1s</div>
+  </header>
+
+  <div class="stats-row">
+    <div class="stat-card" style="--card-color:var(--accent)"><div class="stat-label">Total Packets</div><div class="stat-value" id="s-total">0</div></div>
+    <div class="stat-card" style="--card-color:var(--tcp)"><div class="stat-label">TCP</div><div class="stat-value" id="s-tcp">0</div></div>
+    <div class="stat-card" style="--card-color:var(--udp)"><div class="stat-label">UDP</div><div class="stat-value" id="s-udp">0</div></div>
+    <div class="stat-card" style="--card-color:var(--icmp)"><div class="stat-label">ICMP</div><div class="stat-value" id="s-icmp">0</div></div>
+    <div class="stat-card" style="--card-color:var(--accent2)"><div class="stat-label">Avg Size</div><div class="stat-value" id="s-avg">0 B</div></div>
+  </div>
+
+  <div class="error-bar" id="error-bar">
+    ⚠ data.csv load nahi hui — sniffer.exe same folder mein as Administrator run karo
+  </div>
+
+  <div class="filter-row">
+    <span class="filter-label">FILTER:</span>
+    <button class="filter-btn active" onclick="setFilter('ALL')">ALL</button>
+    <button class="filter-btn" onclick="setFilter('TCP')">TCP</button>
+    <button class="filter-btn" onclick="setFilter('UDP')">UDP</button>
+    <button class="filter-btn" onclick="setFilter('ICMP')">ICMP</button>
+    <button class="filter-btn" onclick="setFilter('Other')">OTHER</button>
+  </div>
+
+  <div class="table-wrap">
+    <div class="table-header">
+      <span class="table-title">// PACKET LOG</span>
+      <span id="count">Loading...</span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Time</th><th>Source IP : Port</th>
+            <th>Destination IP : Port</th><th>Protocol</th>
+            <th>Size (bytes)</th><th>Service</th>
+          </tr>
+        </thead>
+        <tbody id="live-tbody">
+          <tr><td colspan="7">
+            <div class="empty">
+              <div class="empty-icon">📡</div>
+              <p>Waiting for data.csv...</p>
+            </div>
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script>
+let allPackets = [];
+let activeFilter = 'ALL';
+function setFilter(f) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.textContent === f));
+  renderTable();
+}
+function getService(port) {
+  const map = {80:'HTTP',443:'HTTPS',53:'DNS',22:'SSH',21:'FTP',25:'SMTP',8080:'HTTP-ALT',3306:'MySQL'};
+  return map[parseInt(port)] || '—';
+}
+function loadCSV() {
+  fetch('data.csv?t=' + Date.now())
+    .then(res => { if (!res.ok) throw new Error(); return res.text(); })
+    .then(data => {
+      document.getElementById('error-bar').classList.remove('show');
+      const rows = data.trim().split('\n');
+      const start = rows[0].toLowerCase().includes('time') ? 1 : 0;
+      allPackets = [];
+      for (let i = start; i < rows.length; i++) {
+        const cols = rows[i].split(',');
+        if (cols.length < 5) continue;
+        allPackets.push({
+          time: cols[0] || '', sourceip: cols[1] || '', destip: cols[2] || '',
+          protocol: cols[3] || 'Other', packetsize: parseInt(cols[4]) || 0,
+          sourceport: parseInt(cols[5]) || 0, destport: parseInt(cols[6]) || 0
+        });
+      }
+      allPackets.reverse();
+      updateStats();
+      renderTable();
+    })
+    .catch(() => {
+      document.getElementById('error-bar').classList.add('show');
+      document.getElementById('count').textContent = 'data.csv not found';
+    });
+}
+function updateStats() {
+  const p = allPackets;
+  const tcp  = p.filter(x => x.protocol === 'TCP').length;
+  const udp  = p.filter(x => x.protocol === 'UDP').length;
+  const icmp = p.filter(x => x.protocol === 'ICMP').length;
+  const total = p.length;
+  const totalSize = p.reduce((a, x) => a + x.packetsize, 0);
+  document.getElementById('s-total').textContent = total;
+  document.getElementById('s-tcp').textContent   = tcp;
+  document.getElementById('s-udp').textContent   = udp;
+  document.getElementById('s-icmp').textContent  = icmp;
+  document.getElementById('s-avg').textContent   = total ? Math.round(totalSize / total) + ' B' : '0 B';
+}
+function renderTable() {
+  const filtered = activeFilter === 'ALL' ? allPackets : allPackets.filter(p => p.protocol === activeFilter);
+  const maxSize = Math.max(...filtered.map(p => p.packetsize), 1);
+  const tbody = document.getElementById('live-tbody');
+  document.getElementById('count').textContent =
+    filtered.length + ' packets' + (activeFilter !== 'ALL' ? ' (' + activeFilter + ')' : '');
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty">
+      <div class="empty-icon">🔍</div>
+      <p>${allPackets.length === 0 ? 'Waiting for sniffer data...' : 'No ' + activeFilter + ' packets found'}</p>
+    </div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = filtered.slice(0, 100).map((p, i) => `
+    <tr>
+      <td style="color:var(--dim)">${filtered.length - i}</td>
+      <td style="color:var(--dim);font-size:11px">${p.time}</td>
+      <td>${p.sourceip}<span style="color:var(--dim)">:${p.sourceport || '—'}</span></td>
+      <td>${p.destip}<span style="color:var(--dim)">:${p.destport || '—'}</span></td>
+      <td><span class="badge badge-${p.protocol}">${p.protocol}</span></td>
+      <td>
+        <div class="size-cell">
+          <span>${p.packetsize}</span>
+          <div class="size-bar" style="width:${Math.max(2, Math.round((p.packetsize / maxSize) * 80))}px"></div>
+        </div>
+      </td>
+      <td style="color:var(--accent2);font-size:11px">${getService(p.destport)}</td>
+    </tr>
+  `).join('');
+}
+loadCSV();
+setInterval(loadCSV, 1000);
+</script>
+</body>
+</html>
